@@ -10,15 +10,15 @@
   *                                    IDLE    → Start motor (ramp up)
   *                                    RUNNING → Stop motor  (ramp down)
   *                                    FAULT   → Clear fault (return to IDLE)
-  *  PC15  EM_STOP      EXTI15_10 ↓  Emergency stop (sets flag_fault)
-  *  PA12  EM_STOPA12   EXTI15_10 ↓  Emergency stop alternate (sets flag_fault)
-  *  PB12  BKIN         TIM1 BREAK   Hardware break — driven by PC13 via R23(0Ω)
+  *  PC13  EM_STOP      EXTI15_10 ↓  Emergency stop (sets flag_fault)
+  *  PA11  CW_CCW       EXTI15_10 ↓  Direction / Emergency stop S3 (sets flag_fault)
+  *  PB12  BKIN         TIM1 BREAK   Hardware break — driven by PA12 via R23(0Ω)
   *                                   or by IPM nFault directly (sets flag_fault)
   *
   * ── Outputs ────────────────────────────────────────────────────────────────
-  *  PC13  ERROR/Status  BKIN drive (R23→PB12) + Status LED (R25→LED1→GND)
-  *                       PC13 HIGH → OK  (BKIN off, LED off)
-  *                       PC13 LOW  → Fault (BKIN on, LED on, PWM dead in ns)
+  *  PA12  ERROR/Status  BKIN drive (R23→PB12) + Status LED (R25→LED1→GND)
+  *                       PA12 HIGH → OK  (BKIN off, LED off)
+  *                       PA12 LOW  → Fault (BKIN on, LED on, PWM dead in ns)
   *  PB2   Soft_Start_Relay          DC-bus pre-charge relay (active HIGH)
   *  PB10  Cooling_Fan               Cooling fan (active HIGH)
   *
@@ -29,16 +29,16 @@
   *  PA3   W_Current      ADC1_IN3   Phase W current sense
   *  PA4   Tso            ADC1_IN4   IPM temperature sense output
   *
-  * ── IMMUTABLE RULE — ERROR_Pin (PC13) / BKIN Logic — DO NOT MODIFY ────────
+  * ── IMMUTABLE RULE — ERROR_Pin (PA12) / BKIN Logic — DO NOT MODIFY ────────
   *
   *  Convention (BKIN active LOW, AutomaticOutput=DISABLE):
   *
-  *    PC13 HIGH  →  Everything OK    →  BKIN deasserted  →  MOE=1  →  PWM ON
-  *    PC13 LOW   →  Any fault        →  BKIN asserted    →  MOE=0  →  PWM DEAD (instant)
+  *    PA12 HIGH  →  Everything OK    →  BKIN deasserted  →  MOE=1  →  PWM ON
+  *    PA12 LOW   →  Any fault        →  BKIN asserted    →  MOE=0  →  PWM DEAD (instant)
   *
   *  Hardware path (from SCH_V2.pdf):
-  *    PC13 ──R23(0Ω)──► PB12 (TIM1_BKIN, AF1)   [hardware kill, nanoseconds]
-  *    PC13 ──R25(1kΩ)── LED1 (Status_Led) ── GND [fault indicator, sink drive]
+  *    PA12 ──R23(0Ω)──► PB12 (TIM1_BKIN, AF1)   [hardware kill, nanoseconds]
+  *    PA12 ──R25(1kΩ)── LED1 (Status_Led) ── GND [fault indicator, sink drive]
   *
   *  Protection is hardware-enforced: ERROR_FAULT() kills all 6 PWM outputs
   *  in nanoseconds via BDTR.MOE=0, independent of CPU state.
@@ -46,7 +46,7 @@
   *  required (ERROR_OK() + TIM_FLAG_BREAK clear + __HAL_TIM_MOE_ENABLE()).
   *
   *  Fault sources → flag_fault = true (ISRs never call ERROR_FAULT() directly):
-  *    Phase 1 : EM_STOP button (PC15 / PA12, EXTI callback)
+  *    Phase 1 : EM_STOP button (PC13 / PA11 CW_CCW, EXTI callback)
   *    Phase 2 : AWD callback (OCP), HAL_TIMEx_BreakCallback (nFault/IPM)
   *    Phase 3 : CheckProtections() — software OVP/UVLO/TSD (main loop)
   *
@@ -80,7 +80,7 @@
  * Application state machine:
  *   APP_IDLE    – Motor stopped, waiting for START command.
  *   APP_RUNNING – Motor energised (ramp-up or steady-state).
- *   APP_FAULT   – Fault detected; LED on (via PC13), motor stopped.
+ *   APP_FAULT   – Fault detected; LED on (via PA12), motor stopped.
  *                 Press START_STOP once to clear fault → APP_IDLE.
  *                 Press START_STOP again to restart motor.
  */
@@ -95,10 +95,10 @@ typedef enum
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
-/* ── IMMUTABLE: Hardware protection macros (PC13 → R23 → PB12 BKIN) ───────
- * ERROR_FAULT(): PC13 LOW  → BKIN fires → MOE=0 → all 6 PWM dead (ns)
- *                           + LED1 on  (PC13 sink through R25)
- * ERROR_OK()  : PC13 HIGH → BKIN deasserted (MOE stays 0 until re-armed)
+/* ── IMMUTABLE: Hardware protection macros (PA12 → R23 → PB12 BKIN) ───────
+ * ERROR_FAULT(): PA12 LOW  → BKIN fires → MOE=0 → all 6 PWM dead (ns)
+ *                           + LED1 on  (PA12 sink through R25)
+ * ERROR_OK()  : PA12 HIGH → BKIN deasserted (MOE stays 0 until re-armed)
  *                           + LED1 off
  * Call ERROR_FAULT() / ERROR_OK() from main loop ONLY — never from ISR.    */
 #define ERROR_FAULT()  HAL_GPIO_WritePin(ERROR_GPIO_Port, ERROR_Pin, GPIO_PIN_RESET)
@@ -199,7 +199,7 @@ int main(void)
  *
  *   Fix: clear BDTR.BKE (hardware BREAK input disabled) and reconfigure
  *   PB12 as GPIO INPUT + PULLUP so the floating/LOW nFault is ignored.
- *   The ERROR_FAULT() / PC13 software kill path remains fully functional.
+ *   The ERROR_FAULT() / PA12 software kill path remains fully functional.
  *
  * BENCH_BYPASS_BKIN = 0U (or BENCH_TEST_MODE = 0U):
  *   This block compiles away entirely — zero overhead in production.        */
@@ -214,10 +214,6 @@ int main(void)
     }
 #endif
 /* ─────────────────────────────────────────────────────────────────────────── */
-
-  MX_ADC1_Init();
-  MX_USART1_UART_Init();
-  MX_IWDG_Init();
 
     SVPWM_Init();
 
@@ -379,7 +375,7 @@ static void CheckProtections(void)
  *
  * START_STOP (PC14): debounced toggle — sets req_start or req_stop depending
  *                    on the current application state.
- * EM_STOP (PC15) / EM_STOPA12 (PA12): sets flag_fault immediately.
+ * EM_STOP (PC13) / CW_CCW (PA11 — S3 in schematic): sets flag_fault immediately.
  *                    Gated by PROT_EMSTOP_ON for bench testing.
  * ========================================================================== */
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
@@ -399,7 +395,7 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
             default:                            break;
         }
     }
-    else if ((GPIO_Pin == EM_STOP_Pin) || (GPIO_Pin == EM_STOP_Pin))
+    else if ((GPIO_Pin == EM_STOP_Pin) || (GPIO_Pin == CW_CCW_Pin))
     {
 #if PROT_EMSTOP_ON
         flag_fault = true;
@@ -524,14 +520,14 @@ static void App_Stop(bool ramp_down)
 /* ============================================================================
  * App_EmergencyStop — immediate fault cutoff.
  *
- * IMMUTABLE RULE: ERROR_FAULT() is called first so that PC13 goes LOW,
+ * IMMUTABLE RULE: ERROR_FAULT() is called first so that PA12 goes LOW,
  * which propagates through R23(0Ω) to PB12 (TIM1_BKIN) within nanoseconds,
  * setting BDTR.MOE=0 and killing all 6 PWM outputs before any software
  * path executes.  Only after the hardware kill is the software cleaned up.
  * ========================================================================== */
 static void App_EmergencyStop(void)
 {
-    ERROR_FAULT();          /* PC13 LOW → BKIN → MOE=0 → all PWM dead (ns) */
+    ERROR_FAULT();          /* PA12 LOW → BKIN → MOE=0 → all PWM dead (ns) */
     SVPWM_Stop();
     HAL_GPIO_WritePin(Soft_Start_Relay_GPIO_Port,
                       Soft_Start_Relay_Pin, GPIO_PIN_RESET);
