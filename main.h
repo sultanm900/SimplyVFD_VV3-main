@@ -121,7 +121,7 @@ void Error_Handler(void);
  *  │ BENCH_BYPASS_TSO       │  1U   │ IPM Tso overtemperature                │
  *  │ BENCH_BYPASS_OCP       │  1U   │ Phase current OCP (software)           │
  *  │ BENCH_BYPASS_AWD       │  1U   │ ADC Analog Watchdog fault              │
- *  │ BENCH_BYPASS_EMSTOP    │  1U   │ EM_STOP button (PC15 / PA12)           │
+ *  │ BENCH_BYPASS_EMSTOP    │  1U   │ EM_STOP (PC13) / CW_CCW (PA11)        │
  *  │ BENCH_BYPASS_BKIN      │  1U   │ TIM1 BREAK / IPM nFault (PB12)        │
  *  │                        │       │  • Clears BDTR.BKE (hardware BREAK off)│
  *  │                        │       │  • PB12 reconfigured: INPUT + PULLUP   │
@@ -135,7 +135,7 @@ void Error_Handler(void);
  *  BREAK within milliseconds of startup.  Set to 0U when the full IPM is
  *  powered and nFault is expected to be HIGH (normal operation).
  *
- *  PC13 → R23(0Ω) → PB12 software kill (ERROR_FAULT macro) is ALWAYS active
+ *  PA12 → R23(0Ω) → PB12 software kill (ERROR_FAULT macro) is ALWAYS active
  *  regardless of BENCH_BYPASS_BKIN — the LED and app-level fault path remain
  *  intact in all modes.
  * ═══════════════════════════════════════════════════════════════════════════ */
@@ -145,7 +145,7 @@ void Error_Handler(void);
 #define BENCH_BYPASS_TSO     1U   /* 1U = skip Tso OTP check                 */
 #define BENCH_BYPASS_OCP     1U   /* 1U = skip phase current OCP check       */
 #define BENCH_BYPASS_AWD     1U   /* 1U = skip ADC Analog Watchdog fault      */
-#define BENCH_BYPASS_EMSTOP  1U   /* 1U = skip EM_STOP button fault          */
+#define BENCH_BYPASS_EMSTOP  1U   /* 1U = skip EM_STOP/CW_CCW button fault   */
 #define BENCH_BYPASS_BKIN    1U   /* 1U = disable TIM1 BREAK input (PB12)    */
                                   /*      Set 0U when IPM is powered          */
 
